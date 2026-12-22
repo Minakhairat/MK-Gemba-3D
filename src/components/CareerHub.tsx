@@ -84,7 +84,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({ canInstallPwa, onInstallPw
   }).join(' ');
 
   return (
-    <div className="h-[100dvh] w-screen bg-[#080C14] text-slate-100 flex flex-col overflow-hidden">
+    <div className="h-full w-full bg-[#080C14] text-slate-100 flex flex-col overflow-hidden">
       {/* Top MK Tech Enterprise Bar */}
       <header className="shrink-0 border-b border-slate-800/90 bg-[#0F172A]/95 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 pt-safe">
         <MkBrandLogo subtitle={t.tagline} />
@@ -221,10 +221,10 @@ export const CareerHub: React.FC<CareerHubProps> = ({ canInstallPwa, onInstallPw
                   <circle cx="318" cy="72" r="8" fill="#DC2626" />
                   <circle cx="318" cy="72" r="15" stroke="#DC2626" strokeOpacity="0.45" strokeWidth="2" />
                   {/* Labels */}
-                  <text x="64" y="144" fill="#94A3B8" fontSize="10" fontFamily="monospace">
+                  <text x="115" y="144" textAnchor="middle" fill="#94A3B8" fontSize="10" fontFamily="monospace">
                     COOLER LINE 65L
                   </text>
-                  <text x="292" y="42" fill="#94A3B8" fontSize="10" fontFamily="monospace">
+                  <text x="345" y="42" textAnchor="middle" fill="#94A3B8" fontSize="10" fontFamily="monospace">
                     MICROWAVE LINE
                   </text>
                 </svg>

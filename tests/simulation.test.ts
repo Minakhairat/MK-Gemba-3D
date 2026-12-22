@@ -11,48 +11,109 @@ import {
   evaluateFactorySimulation,
   isLocalOptimizationMove,
 } from '../src/engine/simulation.ts';
+import type { WorkElement } from '../src/types/mission.ts';
+
+test('Registry includes all 12 playable Home Appliance operations across all 5 plants', () => {
+  assert.equal(BUILTIN_MISSIONS.length, 12);
+  const plantIds = new Set(BUILTIN_MISSIONS.map((m) => m.plantId));
+  assert.equal(plantIds.size, 5);
+});
 
 test('Takt Time calculation matches industrial engineering formula', () => {
   assert.equal(computeTaktTime(25200, 560), 45);
-  assert.equal(computeTaktTime(28800, 600), 48);
+  assert.equal(computeTaktTime(25200, 600), 42);
+  assert.equal(computeTaktTime(25200, 630), 40);
 });
 
-test('Mission 01 (Desert Cooler 5S) fails baseline and passes after 5S + Shadow Board', () => {
-  const m1 = BUILTIN_MISSIONS[0];
-  const elements = buildInitialStationElements(m1);
+/**
+ * Helper: automatically simulates greedy Yamazumi rebalancing by moving movable
+ * elements off the bottleneck station onto the lightest stations.
+ */
+function autoRebalanceForTest(elementsByStation: Record<string, WorkElement[]>, bottleneckId: string) {
+  const copy: Record<string, WorkElement[]> = {};
+  for (const [k, v] of Object.entries(elementsByStation)) {
+    copy[k] = [...v];
+  }
+  const bn = copy[bottleneckId] ?? [];
+  const movable = bn.filter((e) => e.movable && e.category !== 'waste');
+  const otherIds = Object.keys(copy).filter((id) => id !== bottleneckId);
+  if (otherIds.length === 0) return copy;
 
-  const baseline = evaluateFactorySimulation({
-    mission: m1,
-    stationElements: elements,
-    clearedClutterIds: [],
-    installedKaizenIds: [],
-    collectedEvidenceIds: [],
-    fiveWhysSolvedCount: 0,
-  });
+  for (const el of movable) {
+    // Pick currently lightest non-bottleneck station
+    otherIds.sort(
+      (a, b) =>
+        copy[a].reduce((s, e) => s + e.durationSec, 0) -
+        copy[b].reduce((s, e) => s + e.durationSec, 0)
+    );
+    const dest = otherIds[0];
+    copy[bottleneckId] = copy[bottleneckId].filter((e) => e.id !== el.id);
+    copy[dest].push(el);
+  }
+  return copy;
+}
 
-  assert.equal(baseline.bottleneckStationId, 'ST-C2');
-  assert.ok(baseline.bottleneckCycleTimeSec > baseline.taktTimeSec);
-  assert.equal(baseline.allWinConditionsMet, false);
+test('Every single one of the 12 built-in operations fails baseline and passes after full Lean execution', () => {
+  for (const mission of BUILTIN_MISSIONS) {
+    const initialElements = buildInitialStationElements(mission);
 
-  const improved = evaluateFactorySimulation({
-    mission: m1,
-    stationElements: elements,
-    clearedClutterIds: m1.clutterItems.map((c) => c.id),
-    installedKaizenIds: ['install_shadow_board_c2'],
-    collectedEvidenceIds: ['ev_oil_leak_c2'],
-    fiveWhysSolvedCount: 0,
-  });
+    // 1. Baseline must NOT already satisfy win conditions
+    const baseline = evaluateFactorySimulation({
+      mission,
+      stationElements: initialElements,
+      clearedClutterIds: [],
+      installedKaizenIds: [],
+      collectedEvidenceIds: [],
+      fiveWhysSolvedCount: 0,
+    });
+    assert.equal(
+      baseline.allWinConditionsMet,
+      false,
+      `${mission.code} (${mission.id}) should NOT pass at baseline`
+    );
 
-  assert.ok(improved.bottleneckCycleTimeSec <= 45, `Expected CT <= 45, got ${improved.bottleneckCycleTimeSec}`);
-  assert.ok(improved.oee >= 0.78, `Expected OEE >= 0.78, got ${improved.oee}`);
-  assert.equal(improved.allWinConditionsMet, true);
-  assert.ok(improved.leadTimeDays < baseline.leadTimeDays);
+    // 2. Apply full Lean intervention (5S + Evidence + 5 Whys + Yamazumi + Kaizen)
+    const needsBalance = mission.objectives.some((o) => o.type === 'balance_line');
+    const elementsAfter = needsBalance
+      ? autoRebalanceForTest(initialElements, baseline.bottleneckStationId)
+      : initialElements;
+
+    const improved = evaluateFactorySimulation({
+      mission,
+      stationElements: elementsAfter,
+      clearedClutterIds: mission.clutterItems.map((c) => c.id),
+      installedKaizenIds: mission.winConditions.requiredKaizenActionIds,
+      collectedEvidenceIds: mission.evidenceCards.map((e) => e.id),
+      fiveWhysSolvedCount: mission.fiveWhys.length,
+    });
+
+    assert.ok(
+      improved.bottleneckCycleTimeSec <= mission.winConditions.maxCycleTimeSec,
+      `${mission.code}: expected CT <= ${mission.winConditions.maxCycleTimeSec}, got ${improved.bottleneckCycleTimeSec}`
+    );
+    assert.ok(
+      improved.oee >= mission.winConditions.minOee,
+      `${mission.code}: expected OEE >= ${mission.winConditions.minOee}, got ${improved.oee}`
+    );
+    assert.ok(
+      improved.lineEfficiency >= mission.winConditions.minLineEfficiency,
+      `${mission.code}: expected LineEff >= ${mission.winConditions.minLineEfficiency}, got ${improved.lineEfficiency}`
+    );
+    assert.ok(
+      improved.qualityFpy >= mission.winConditions.minFirstPassYield,
+      `${mission.code}: expected FPY >= ${mission.winConditions.minFirstPassYield}, got ${improved.qualityFpy}`
+    );
+    assert.equal(
+      improved.allWinConditionsMet,
+      true,
+      `${mission.code} (${mission.id}) failed win condition check after full Lean execution`
+    );
+  }
 });
 
-test('Mission 02 (Microwave Bottleneck) detects Local Optimization Trap and passes after Yamazumi + 5 Whys + Poka-Yoke', () => {
+test('Theory of Constraints Local Optimization Trap triggers on non-bottleneck moves', () => {
   const m2 = BUILTIN_MISSIONS[1];
   const elements = buildInitialStationElements(m2);
-
   const baseline = evaluateFactorySimulation({
     mission: m2,
     stationElements: elements,
@@ -61,32 +122,8 @@ test('Mission 02 (Microwave Bottleneck) detects Local Optimization Trap and pass
     collectedEvidenceIds: [],
     fiveWhysSolvedCount: 0,
   });
-
-  assert.equal(baseline.bottleneckStationId, 'ST-M4');
-  assert.equal(baseline.bottleneckCycleTimeSec, 68);
   assert.equal(isLocalOptimizationMove(m2.stations, baseline, 'ST-M1'), true);
   assert.equal(isLocalOptimizationMove(m2.stations, baseline, 'ST-M4'), false);
-
-  // Rebalance 2 elements off ST-M4 (m4_e3 -> ST-M3, m4_e4 -> ST-M5)
-  const rebalanced = {
-    ...elements,
-    'ST-M4': elements['ST-M4'].filter((e) => e.id !== 'm4_e3' && e.id !== 'm4_e4'),
-    'ST-M3': [...elements['ST-M3'], elements['ST-M4'].find((e) => e.id === 'm4_e3')!],
-    'ST-M5': [...elements['ST-M5'], elements['ST-M4'].find((e) => e.id === 'm4_e4')!],
-  };
-
-  const improved = evaluateFactorySimulation({
-    mission: m2,
-    stationElements: rebalanced,
-    clearedClutterIds: [],
-    installedKaizenIds: ['install_poka_yoke_m4'],
-    collectedEvidenceIds: ['ev_m4_interview', 'ev_m4_gasket_bin', 'ev_m4_maint_log'],
-    fiveWhysSolvedCount: 3,
-  });
-
-  assert.ok(improved.bottleneckCycleTimeSec <= 45, `Expected CT <= 45, got ${improved.bottleneckCycleTimeSec}`);
-  assert.ok(improved.qualityFpy >= 0.96, `Expected FPY >= 0.96, got ${improved.qualityFpy}`);
-  assert.equal(improved.allWinConditionsMet, true);
 });
 
 test('Custom .gemba.json template passes validation and rejects malformed JSON', () => {

@@ -45,7 +45,7 @@ export default defineConfig(() => {
           theme_color: '#0F172A',
           background_color: '#080C14',
           display: 'standalone',
-          orientation: 'any',
+          orientation: 'landscape',
           start_url: base,
           scope: base,
           categories: ['games', 'education', 'productivity', 'engineering'],

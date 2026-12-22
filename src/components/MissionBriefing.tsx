@@ -4,6 +4,7 @@ import { computeTaktTime } from '../engine/simulation';
 import { pickText, TRANSLATIONS } from '../i18n/translations';
 import { useGameStore } from '../store/useGameStore';
 import type { MissionSchema } from '../types/mission';
+import { requestNativeLandscapeLock } from './LandscapeViewport';
 import { MkBrandLogo } from './MkBrandLogo';
 
 interface MissionBriefingProps {
@@ -20,8 +21,16 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({ mission }) => 
 
   const BackArrow = language === 'ar' ? ArrowRight : ArrowLeft;
 
+  const handleDeploy = () => {
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    if (isTouch) {
+      void requestNativeLandscapeLock();
+    }
+    deployToActiveMission();
+  };
+
   return (
-    <div className="h-[100dvh] w-screen bg-[#070B12] text-slate-100 flex flex-col overflow-hidden relative">
+    <div className="h-full w-full bg-[#070B12] text-slate-100 flex flex-col overflow-hidden relative">
       {/* Subtle tactical scanline */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-30">
         <div className="tactical-scanline h-24 w-full" />
@@ -221,7 +230,7 @@ export const MissionBriefing: React.FC<MissionBriefingProps> = ({ mission }) => 
 
               <button
                 id="btn-deploy-to-gemba"
-                onClick={deployToActiveMission}
+                onClick={handleDeploy}
                 className="w-full rounded-xl bg-red-600 hover:bg-red-500 active:scale-[0.98] py-4 px-5 text-base font-extrabold text-white shadow-xl shadow-red-950/60 border border-red-400/30 transition flex flex-col items-center justify-center gap-0.5 cursor-pointer"
               >
                 <span>{t.deployToGemba}</span>

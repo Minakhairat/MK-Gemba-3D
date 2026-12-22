@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CareerHub } from './components/CareerHub';
+import { LandscapeViewport } from './components/LandscapeViewport';
 import { MissionBriefing } from './components/MissionBriefing';
 import { MissionDebriefModal } from './components/MissionDebriefModal';
 import { OperatorDialogueModal } from './components/OperatorDialogueModal';
@@ -20,6 +21,8 @@ export const App: React.FC = () => {
   const mobileInputRef = useRef<MobileControlState>({
     moveX: 0,
     moveY: 0,
+    sprint: false,
+    ads: false,
     lookDeltaX: 0,
     lookDeltaY: 0,
     triggerAction: false,
@@ -43,29 +46,39 @@ export const App: React.FC = () => {
 
   const activeMission = missions.find((m) => m.id === activeMissionId) ?? missions[0];
 
-  if (screen === 'hub') {
-    return (
-      <CareerHub
-        canInstallPwa={Boolean(deferredPrompt)}
-        onInstallPwa={() => {
-          void handleInstallPwa();
-        }}
-      />
-    );
-  }
-
-  if (screen === 'briefing') {
-    return <MissionBriefing mission={activeMission} />;
-  }
-
   return (
-    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#080C14]">
-      <FactoryScene3D mission={activeMission} mobileInputRef={mobileInputRef} />
-      <TacticalHud mission={activeMission} mobileInputRef={mobileInputRef} />
-      <WarRoomModal mission={activeMission} />
-      <OperatorDialogueModal mission={activeMission} />
-      <MissionDebriefModal mission={activeMission} />
-    </div>
+    <LandscapeViewport>
+      {(isRotated90) => {
+        if (screen === 'hub') {
+          return (
+            <CareerHub
+              canInstallPwa={Boolean(deferredPrompt)}
+              onInstallPwa={() => {
+                void handleInstallPwa();
+              }}
+            />
+          );
+        }
+
+        if (screen === 'briefing') {
+          return <MissionBriefing mission={activeMission} />;
+        }
+
+        return (
+          <div className="relative h-full w-full overflow-hidden bg-[#080C14]">
+            <FactoryScene3D mission={activeMission} mobileInputRef={mobileInputRef} />
+            <TacticalHud
+              mission={activeMission}
+              mobileInputRef={mobileInputRef}
+              isRotated90={isRotated90}
+            />
+            <WarRoomModal mission={activeMission} />
+            <OperatorDialogueModal mission={activeMission} />
+            <MissionDebriefModal mission={activeMission} />
+          </div>
+        );
+      }}
+    </LandscapeViewport>
   );
 };
 

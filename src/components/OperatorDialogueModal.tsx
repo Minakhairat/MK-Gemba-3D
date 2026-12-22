@@ -36,7 +36,7 @@ export const OperatorDialogueModal: React.FC<OperatorDialogueModalProps> = ({ mi
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 overflow-y-auto">
       <div className="w-full max-w-xl rounded-2xl border border-slate-700 bg-[#0F172A] shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 bg-[#0B1120] px-5 py-3.5">

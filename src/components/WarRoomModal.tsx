@@ -50,7 +50,7 @@ export const WarRoomModal: React.FC<WarRoomModalProps> = ({ mission }) => {
   const taktLinePct = (metrics.taktTimeSec / maxChartSec) * 100;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#080C14]/95 backdrop-blur-md text-slate-100 overflow-hidden">
+    <div className="absolute inset-0 z-50 flex flex-col bg-[#080C14]/95 backdrop-blur-md text-slate-100 overflow-hidden">
       {/* Top MK War-Room Header */}
       <header className="shrink-0 border-b border-slate-800 bg-[#0F172A] px-4 sm:px-6 py-3 flex items-center justify-between gap-3 pt-safe">
         <div className="flex items-center gap-3">

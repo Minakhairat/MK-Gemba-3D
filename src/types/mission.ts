@@ -56,7 +56,13 @@ export interface StationConfig {
   /** Can install Poka-Yoke or Shadow Board here */
   kaizenSlot?: {
     actionId: string;
-    type: 'shadow_board' | 'poka_yoke';
+    type:
+      | 'shadow_board'
+      | 'poka_yoke'
+      | 'smed_cart'
+      | 'kanban_rack'
+      | 'heijunka_board'
+      | 'spc_gauge';
     label: LocalizedText;
     description: LocalizedText;
     costEgp: number;

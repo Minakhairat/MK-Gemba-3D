@@ -130,6 +130,7 @@ export interface GameStoreState {
   pointerLocked: boolean;
   playerPose: PlayerPose;
   aimTarget: AimTargetInfo | null;
+  hitmarker: { tone: 'crimson' | 'emerald' | 'amber'; ts: number } | null;
 
   // Actions
   setLanguage: (lang: Language) => void;
@@ -148,6 +149,7 @@ export interface GameStoreState {
   setPointerLocked: (locked: boolean) => void;
   setPlayerPose: (pose: PlayerPose) => void;
   setAimTarget: (target: AimTargetInfo | null) => void;
+  triggerHitmarker: (tone: 'crimson' | 'emerald' | 'amber') => void;
   clearToast: () => void;
 
   // Gameplay Interactions
@@ -237,6 +239,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     pointerLocked: false,
     playerPose: { x: 0, z: 13.5, yaw: 0 },
     aimTarget: null,
+    hitmarker: null,
 
     setLanguage: (lang) => {
       applyDocumentLanguage(lang);
@@ -393,6 +396,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     setPointerLocked: (locked) => set({ pointerLocked: locked }),
     setPlayerPose: (pose) => set({ playerPose: pose }),
     setAimTarget: (target) => set({ aimTarget: target }),
+    triggerHitmarker: (tone) => set({ hitmarker: { tone, ts: Date.now() } }),
     clearToast: () => set({ toast: null }),
 
     scanStation: (stationId) => {

@@ -26,7 +26,7 @@ export const MissionDebriefModal: React.FC<MissionDebriefModalProps> = ({ missio
   const nextMission = missions.find((m) => m.order === mission.order + 1);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 overflow-y-auto">
       <div className="w-full max-w-2xl rounded-2xl border border-slate-700 bg-[#0F172A] shadow-2xl overflow-hidden">
         {/* Top Banner */}
         <div
