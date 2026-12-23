@@ -18,17 +18,35 @@ import type {
   FloatingFeedback,
   FloorHazard,
   Language,
+  LeanSystemId,
   LeanUpgradeId,
   LiveStation,
   MovingProduct,
+  PendingBuildPad,
   ShiftTelemetry,
 } from '../types/game';
 
-const STORAGE_KEY = 'mk_gemba_tycoon_v1';
+const STORAGE_KEY = 'mk_gemba_tycoon_v1_1';
+
+export type LeanXpMap = Record<LeanSystemId, number>;
+
+export const EMPTY_LEAN_XP: LeanXpMap = {
+  five_s_wastes: 0,
+  takt_flow: 0,
+  toc_yamazumi: 0,
+  jidoka_andon: 0,
+  poka_yoke: 0,
+  smed: 0,
+  tpm: 0,
+  kanban_pull: 0,
+  five_whys_rc: 0,
+  six_sigma_spc: 0,
+};
 
 interface PersistedSave {
   cash: number;
   upgrades: UpgradeLevels;
+  leanXp: LeanXpMap;
   chapterStars: Record<string, number>;
   language: Language;
   totalUnitsShipped: number;
@@ -38,18 +56,20 @@ function loadSave(): PersistedSave {
   const fallback: PersistedSave = {
     cash: 2600,
     upgrades: { ...EMPTY_UPGRADES },
+    leanXp: { ...EMPTY_LEAN_XP },
     chapterStars: {},
     language: 'ar',
     totalUnitsShipped: 0,
   };
   if (typeof window === 'undefined') return fallback;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem('mk_gemba_tycoon_v1');
     if (!raw) return fallback;
     const p = JSON.parse(raw) as Partial<PersistedSave>;
     return {
       cash: typeof p.cash === 'number' ? p.cash : fallback.cash,
       upgrades: { ...EMPTY_UPGRADES, ...(p.upgrades ?? {}) },
+      leanXp: { ...EMPTY_LEAN_XP, ...(p.leanXp ?? {}) },
       chapterStars: p.chapterStars ?? {},
       language: p.language === 'en' ? 'en' : 'ar',
       totalUnitsShipped: typeof p.totalUnitsShipped === 'number' ? p.totalUnitsShipped : 0,
@@ -77,19 +97,34 @@ function applyDocLang(lang: Language) {
 const initialSave = loadSave();
 applyDocLang(initialSave.language);
 
-export type CameraMode = 'orbit' | 'gemba_fp';
+const UPGRADE_WORLD_POS: Record<LeanUpgradeId, [number, number, number]> = {
+  speed_boost_1: [-4.6, 0, -2.6],
+  shadow_board_5s: [-7.4, 0, -2.5],
+  kanban_supermarket: [-7.2, 0, 2.8],
+  poka_yoke_sensor: [-4.6, 0, 8.6],
+  smed_quick_clamp: [7.2, 0, -4.5],
+  heijunka_leveler: [0, 0, -8.5],
+  spc_six_sigma: [7.2, 0, 2.5],
+  unlock_microwave_line: [4.6, 0, -2.0],
+  extra_worker_team: [0, 0, 2.2],
+};
+
+export type CameraMode = 'engineer_fp' | 'drone_orbit';
 
 export interface TycoonStoreState {
   screen: 'menu' | 'playing';
   language: Language;
   muted: boolean;
+  /** Default is 'engineer_fp' — Engineer STANDING ON THE FACTORY FLOOR! */
   cameraMode: CameraMode;
   proModeOpen: boolean;
   shopOpen: boolean;
+  passportOpen: boolean;
 
-  // Persistent Tycoon Empire State
+  // Persistent Empire & Learning State
   cash: number;
   upgrades: UpgradeLevels;
+  leanXp: LeanXpMap;
   chapterStars: Record<string, number>;
   totalUnitsShipped: number;
   customChapters: ChapterDefinition[];
@@ -111,14 +146,23 @@ export interface TycoonStoreState {
   smedTriggeredThisShift: boolean;
   fineFlashTs: number;
 
+  // Proactive Shift Lean Buffs (earned by applying Lean mini-games on the floor!)
+  yamazumiApplied: boolean;
+  kanbanTuned: boolean;
+  fiveWhysSolved: boolean;
+  spcCalibrated: boolean;
+
   stations: LiveStation[];
   products: MovingProduct[];
   hazards: FloorHazard[];
+  pendingBuildPads: PendingBuildPad[];
   popups: FloatingFeedback[];
   activeMiniGame: ActiveMiniGame | null;
   telemetry: ShiftTelemetry;
 
-  // Internal spawn timers
+  /** Optional world target to smoothly steer/walk the grounded engineer toward */
+  focusTargetPos: [number, number, number] | null;
+
   nextJamTimer: number;
   nextHazardTimer: number;
 
@@ -128,20 +172,28 @@ export interface TycoonStoreState {
   toggleCameraMode: () => void;
   setProModeOpen: (open: boolean) => void;
   setShopOpen: (open: boolean) => void;
+  setPassportOpen: (open: boolean) => void;
   startChapter: (chapterId: string) => void;
   goToMenu: () => void;
   buyUpgrade: (upgradeId: LeanUpgradeId) => boolean;
-  resetProgress: () => void;
+  installBuildPad: (padId: string) => void;
   importCustomChapter: (raw: unknown) => { ok: boolean; error?: string };
+  clearFocusTarget: () => void;
 
-  // Real-time game loop & player arcade interactions
+  // Gameplay & Lean Application Mini-Games
   tickShift: (dt: number) => void;
   tapStation: (stationId: string) => void;
   tapProduct: (productId: string) => void;
   tapHazard: (hazardId: string) => void;
+  boostStationTap: (stationId: string) => void;
+  launchLeanMiniGame: (kind: 'yamazumi_balance' | 'kanban_tuner' | 'five_whys_detective' | 'spc_outlier') => void;
+  closeMiniGame: () => void;
   completeRepairMiniGame: (perfect: boolean) => void;
   completeSmedMiniGame: (secondsSaved: number) => void;
-  boostStationTap: (stationId: string) => void;
+  completeYamazumiMiniGame: () => void;
+  completeKanbanMiniGame: (optimal: boolean) => void;
+  completeFiveWhysMiniGame: () => void;
+  completeSpcMiniGame: (tamperedCount: number) => void;
 }
 
 function getAllChapters(customs: ChapterDefinition[]): ChapterDefinition[] {
@@ -161,11 +213,18 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       text,
       tone,
       xPct: xPct ?? 36 + Math.random() * 28,
-      yPct: yPct ?? 26 + Math.random() * 24,
+      yPct: yPct ?? 24 + Math.random() * 24,
       createdAt: Date.now(),
     };
+    set((s) => ({ popups: [...s.popups.slice(-7), item] }));
+  };
+
+  const awardLeanXp = (system: LeanSystemId, amount: number) => {
     set((s) => ({
-      popups: [...s.popups.slice(-7), item],
+      leanXp: {
+        ...s.leanXp,
+        [system]: Math.min(100, (s.leanXp[system] ?? 0) + amount),
+      },
     }));
   };
 
@@ -174,6 +233,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
     persistSave({
       cash: s.cash,
       upgrades: s.upgrades,
+      leanXp: s.leanXp,
       chapterStars: s.chapterStars,
       language: s.language,
       totalUnitsShipped: s.totalUnitsShipped,
@@ -189,12 +249,14 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
     screen: 'menu',
     language: initialSave.language,
     muted: false,
-    cameraMode: 'orbit',
+    cameraMode: 'engineer_fp', // DEFAULT: Engineer standing on the factory floor!
     proModeOpen: false,
     shopOpen: false,
+    passportOpen: false,
 
     cash: initialSave.cash,
     upgrades: initialSave.upgrades,
+    leanXp: initialSave.leanXp,
     chapterStars: initialSave.chapterStars,
     totalUnitsShipped: initialSave.totalUnitsShipped,
     customChapters: [],
@@ -215,9 +277,15 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
     smedTriggeredThisShift: false,
     fineFlashTs: 0,
 
+    yamazumiApplied: false,
+    kanbanTuned: false,
+    fiveWhysSolved: false,
+    spcCalibrated: false,
+
     stations: initialStations,
     products: [],
     hazards: [],
+    pendingBuildPads: [],
     popups: [],
     activeMiniGame: null,
     telemetry: computeShiftTelemetry({
@@ -230,6 +298,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       jammedSecondsTotal: 0,
       elapsedSec: 1,
     }),
+    focusTargetPos: null,
     nextJamTimer: 9,
     nextHazardTimer: 8,
 
@@ -248,7 +317,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
 
     toggleCameraMode: () => {
       arcadeAudio.playClick();
-      set((s) => ({ cameraMode: s.cameraMode === 'orbit' ? 'gemba_fp' : 'orbit' }));
+      set((s) => ({ cameraMode: s.cameraMode === 'engineer_fp' ? 'drone_orbit' : 'engineer_fp' }));
     },
 
     setProModeOpen: (open) => {
@@ -258,8 +327,15 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
 
     setShopOpen: (open) => {
       arcadeAudio.playClick();
-      set({ shopOpen: open });
+      set({ shopOpen: open, passportOpen: open ? false : get().passportOpen });
     },
+
+    setPassportOpen: (open) => {
+      arcadeAudio.playClick();
+      set({ passportOpen: open, shopOpen: open ? false : get().shopOpen });
+    },
+
+    clearFocusTarget: () => set({ focusTargetPos: null }),
 
     startChapter: (chapterId) => {
       const all = getAllChapters(get().customChapters);
@@ -267,14 +343,13 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       const stations = createStationsForChapter(ch, get().upgrades);
       arcadeAudio.playClick();
 
-      // Pre-seed 1 visible hazard on 5S-heavy chapters so action starts in the first 3 seconds!
       const startHazards: FloorHazard[] =
-        ch.clutterIntervalSec <= 14
+        ch.clutterIntervalSec <= 16
           ? [
               {
                 id: uid('haz'),
                 kind: 'clutter',
-                position: [-1.6, 0, 1.2],
+                position: [-1.4, 0, 3.2],
                 stationId: stations[0].id,
                 spawnedAt: Date.now(),
               },
@@ -286,6 +361,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         activeChapterId: ch.id,
         shiftPhase: 'running',
         shopOpen: false,
+        passportOpen: false,
         activeMiniGame: null,
         timeRemainingSec: ch.durationSec,
         elapsedSec: 0,
@@ -299,12 +375,17 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         maxCombo: 1,
         jammedSecondsTotal: 0,
         smedTriggeredThisShift: false,
+        yamazumiApplied: false,
+        kanbanTuned: false,
+        fiveWhysSolved: false,
+        spcCalibrated: false,
         stations,
         products: [],
         hazards: startHazards,
         popups: [],
-        nextJamTimer: Math.max(6, ch.jamIntervalSec * 0.55),
-        nextHazardTimer: Math.max(5, ch.clutterIntervalSec * 0.55),
+        focusTargetPos: null,
+        nextJamTimer: Math.max(7, ch.jamIntervalSec * 0.6),
+        nextHazardTimer: Math.max(6, ch.clutterIntervalSec * 0.6),
         telemetry: computeShiftTelemetry({
           chapter: ch,
           stations,
@@ -320,7 +401,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
 
     goToMenu: () => {
       arcadeAudio.playClick();
-      set({ screen: 'menu', shopOpen: false, activeMiniGame: null, shiftPhase: 'ready' });
+      set({ screen: 'menu', shopOpen: false, passportOpen: false, activeMiniGame: null, shiftPhase: 'ready' });
     },
 
     buyUpgrade: (upgradeId) => {
@@ -344,15 +425,48 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
             })
           : get().stations;
 
+      // Award corresponding Lean Passport XP!
+      const xpMap: Partial<Record<LeanUpgradeId, LeanSystemId>> = {
+        shadow_board_5s: 'five_s_wastes',
+        poka_yoke_sensor: 'poka_yoke',
+        smed_quick_clamp: 'smed',
+        kanban_supermarket: 'kanban_pull',
+        spc_six_sigma: 'six_sigma_spc',
+        speed_boost_1: 'toc_yamazumi',
+        extra_worker_team: 'tpm',
+        heijunka_leveler: 'takt_flow',
+      };
+      const sysId = xpMap[upgradeId];
+      if (sysId) awardLeanXp(sysId, 20);
+
+      // If currently playing on the floor, spawn a glowing 3D Build Hologram Pad to snap-install!
+      const pos = UPGRADE_WORLD_POS[upgradeId] ?? [0, 0, 0];
+      const nextPads =
+        get().screen === 'playing'
+          ? [
+              ...get().pendingBuildPads.filter((p) => p.upgradeId !== upgradeId),
+              { id: uid('pad'), upgradeId, label: def.name, position: pos },
+            ]
+          : get().pendingBuildPads;
+
       arcadeAudio.playUpgradeBuy();
       set((s) => ({
         cash: s.cash - price,
         upgrades: nextUpgrades,
         stations: nextStations,
+        pendingBuildPads: nextPads,
+        shopOpen: s.screen === 'playing' ? false : s.shopOpen,
+        focusTargetPos: s.screen === 'playing' ? pos : null,
       }));
       saveNow();
       pushPopup(
-        get().language === 'ar' ? `ترقية! ${def.code} ✓` : `UPGRADED! ${def.code} ✓`,
+        get().language === 'ar'
+          ? get().screen === 'playing'
+            ? `اضغط الهولوجرام المضيء لتثبيت ${def.code}!`
+            : `ترقية! ${def.code} ✓`
+          : get().screen === 'playing'
+            ? `Tap glowing hologram to snap ${def.code}!`
+            : `UPGRADED! ${def.code} ✓`,
         'lean',
         50,
         24
@@ -360,13 +474,24 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       return true;
     },
 
-    resetProgress: () => {
-      set({
-        cash: 2600,
-        upgrades: { ...EMPTY_UPGRADES },
-        chapterStars: {},
-        totalUnitsShipped: 0,
-      });
+    installBuildPad: (padId) => {
+      const pad = get().pendingBuildPads.find((p) => p.id === padId);
+      if (!pad) return;
+      arcadeAudio.playVictory();
+      const bonus = 350;
+      set((s) => ({
+        pendingBuildPads: s.pendingBuildPads.filter((p) => p.id !== padId),
+        cash: s.cash + bonus,
+        shiftCashEarned: s.shiftCashEarned + bonus,
+        combo: s.combo + 1,
+        maxCombo: Math.max(s.maxCombo, s.combo + 1),
+      }));
+      pushPopup(
+        get().language === 'ar' ? `تم التثبيت الميداني! +${bonus} ج.م` : `INSTALLED ON FLOOR! +${bonus}`,
+        'lean',
+        50,
+        28
+      );
       saveNow();
     },
 
@@ -402,7 +527,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
 
     tickShift: (dt) => {
       const s = get();
-      if (s.screen !== 'playing' || s.shiftPhase !== 'running' || s.activeMiniGame || s.shopOpen) {
+      if (s.screen !== 'playing' || s.shiftPhase !== 'running' || s.activeMiniGame || s.shopOpen || s.passportOpen) {
         return;
       }
 
@@ -411,10 +536,13 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       const nextElapsed = s.elapsedSec + clampedDt;
       const nextRemaining = Math.max(0, s.timeRemainingSec - clampedDt);
 
-      const speedMult = getEffectiveSpeedMultiplier(s.upgrades, s.hazards.length);
-      const profitMult = getUnitProfitMultiplier(s.upgrades);
+      // Factor in proactive floor Lean Mini-Game buffs!
+      const yamazumiMult = s.yamazumiApplied ? 1.28 : 1.0;
+      const kanbanBuffMult = s.kanbanTuned ? 1.18 : 1.0;
+      const speedMult = getEffectiveSpeedMultiplier(s.upgrades, s.hazards.length) * yamazumiMult;
+      const profitMult = getUnitProfitMultiplier(s.upgrades) * kanbanBuffMult;
       const heijunkaBoost = (s.upgrades.heijunka_leveler ?? 0) > 0 ? 1.5 : 1.0;
-      const kanbanOwned = (s.upgrades.kanban_supermarket ?? 0) > 0;
+      const kanbanOwned = (s.upgrades.kanban_supermarket ?? 0) > 0 || s.kanbanTuned;
       const pokaOwned = (s.upgrades.poka_yoke_sensor ?? 0) > 0;
 
       let cashDelta = 0;
@@ -426,7 +554,6 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       let maxCombo = s.maxCombo;
       let fineFlashTs = s.fineFlashTs;
 
-      // 1. Advance stations & spawn finished units onto final delivery belt
       const spawnedProducts: MovingProduct[] = [];
       const nextStations = s.stations.map((st) => ({ ...st }));
 
@@ -436,29 +563,28 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
           jammedSecDelta += clampedDt;
           continue;
         }
-        // Check if upstream feeds or first station always has supply
         const rate = speedMult / st.baseProcessSec;
         st.progress += rate * clampedDt;
 
-        // Visual WIP queue builds on bottleneck when Kanban isn't owned
         if (st.isBottleneck && !kanbanOwned) {
-          st.queueCount = Math.min(8, Math.max(2, Math.round(2 + (st.jamTimer * 0.5) + s.hazards.length)));
+          st.queueCount = Math.min(8, Math.max(2, Math.round(2 + st.jamTimer * 0.5 + s.hazards.length)));
         } else if (kanbanOwned) {
           st.queueCount = Math.min(2, st.queueCount);
         }
 
         if (st.progress >= 1.0) {
           st.progress -= 1.0;
-          // Only final station on each line (slotIndex === 2) outputs a finished appliance onto the shipping belt
           if (st.slotIndex === 2) {
-            const effDefectChance = getEffectiveDefectChance(chapter.defectChance, s.upgrades);
+            let effDefectChance = getEffectiveDefectChance(chapter.defectChance, s.upgrades);
+            if (s.fiveWhysSolved) effDefectChance *= 0.45;
+            if (s.spcCalibrated) effDefectChance *= 0.4;
             const isDefective = Math.random() < effDefectChance;
 
             if (isDefective && pokaOwned && Math.random() < 0.8) {
-              // Poka-Yoke Sensor automatically intercepts 80% of defects!
               defectsInterceptedDelta += 1;
               const savedBonus = 320;
               cashDelta += savedBonus;
+              awardLeanXp('poka_yoke', 5);
               arcadeAudio.playDefectIntercept();
               pushPopup(
                 s.language === 'ar' ? `Poka-Yoke التقط عيب! +${savedBonus}` : `Poka-Yoke Saved! +${savedBonus}`,
@@ -473,21 +599,19 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
                 progress: 0,
                 isDefective,
                 intercepted: false,
-                speed: isDefective ? 0.145 : 0.21, // Defective units give a fair ~6.8s window to spot & tap!
+                speed: isDefective ? 0.14 : 0.21,
               });
             }
           }
         }
       }
 
-      // 2. Move products along delivery conveyor toward Truck
       const survivingProducts: MovingProduct[] = [];
       for (const p of [...s.products, ...spawnedProducts]) {
         if (p.intercepted) continue;
         const nextP = { ...p, progress: p.progress + p.speed * clampedDt };
         if (nextP.progress >= 1.0) {
           if (nextP.isDefective) {
-            // Slipped past player onto the delivery truck -> Customer Fine!
             defectsShippedDelta += 1;
             const fine = 850;
             cashDelta -= fine;
@@ -501,7 +625,6 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
               28
             );
           } else {
-            // Good appliance loaded into truck -> CASH!
             shippedGoodDelta += 1;
             const comboFactor = 1 + Math.min(1.5, (combo - 1) * 0.12 * heijunkaBoost);
             const earned = Math.round(chapter.unitPriceEgp * profitMult * comboFactor);
@@ -519,7 +642,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         }
       }
 
-      // 3. Periodic Crisis Spawners (Machine Jams & 5S Floor Hazards)
+      // Crisis Spawners
       let nextJamTimer = s.nextJamTimer - clampedDt;
       if (nextJamTimer <= 0) {
         const jamResist =
@@ -548,8 +671,8 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         const fiveSResist = (s.upgrades.shadow_board_5s ?? 0) > 0 ? 2.6 : 1.0;
         nextHazardTimer = chapter.clutterIntervalSec * fiveSResist * (0.8 + Math.random() * 0.4);
         if (nextHazards.length < 4) {
-          const spotX = (Math.random() - 0.5) * 4.4;
-          const spotZ = (Math.random() - 0.5) * 10.5;
+          const spotX = (Math.random() - 0.5) * 3.8;
+          const spotZ = (Math.random() - 0.5) * 9.5;
           nextHazards.push({
             id: uid('haz'),
             kind: Math.random() < 0.38 ? 'oil_leak' : 'clutter',
@@ -565,7 +688,6 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       const nextCash = Math.max(0, s.cash + cashDelta);
       const nextShiftCash = s.shiftCashEarned + Math.max(0, cashDelta);
 
-      // 4. Mid-Shift SMED Pit-Stop Mini-Game Trigger!
       let nextMiniGame: ActiveMiniGame | null = s.activeMiniGame;
       let smedTriggered = s.smedTriggeredThisShift;
       if (
@@ -582,15 +704,13 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         };
       }
 
-      // 5. Check Victory or Time-Up
       let nextPhase: TycoonStoreState['shiftPhase'] = s.shiftPhase;
       let bonusCash = 0;
       const nextStarsMap = { ...s.chapterStars };
 
       if (nextGoodShipped >= chapter.orderTargetUnits) {
         nextPhase = 'victory';
-        const speedBonus = Math.round(nextRemaining * 35) + chapter.startingCashBonusEgp;
-        bonusCash = speedBonus;
+        bonusCash = Math.round(nextRemaining * 35) + chapter.startingCashBonusEgp;
         const stars = calculateStarRating({
           shipped: nextGoodShipped,
           target: chapter.orderTargetUnits,
@@ -599,13 +719,13 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
           durationSec: chapter.durationSec,
         });
         nextStarsMap[chapter.id] = Math.max(nextStarsMap[chapter.id] ?? 0, stars);
+        awardLeanXp('takt_flow', 18);
         arcadeAudio.playVictory();
       } else if (nextRemaining <= 0) {
         nextPhase = 'timeup';
         arcadeAudio.playFinePenalty();
       }
 
-      // Clean expired popups (> 1.4s old)
       const now = Date.now();
       const freshPopups = get().popups.filter((p) => now - p.createdAt < 1400);
 
@@ -657,6 +777,9 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       const st = s.stations.find((x) => x.id === stationId);
       if (!st) return;
 
+      // Guide grounded engineer smoothly toward tapped station
+      set({ focusTargetPos: st.position });
+
       if (st.jammed) {
         arcadeAudio.playClick();
         set({
@@ -668,7 +791,6 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
           },
         });
       } else {
-        // Tactile Manual Turbo Boost Tap! Players can tap healthy stations to give an instant +22% speed kick!
         get().boostStationTap(stationId);
       }
     },
@@ -694,6 +816,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         const nextCombo = s.combo + 1;
         const reward = Math.round(420 * (1 + Math.min(1.2, (nextCombo - 1) * 0.15)));
         arcadeAudio.playDefectIntercept();
+        awardLeanXp('jidoka_andon', 12);
         set({
           products: s.products.filter((p) => p.id !== productId),
           cash: s.cash + reward,
@@ -704,7 +827,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         });
         pushPopup(
           s.language === 'ar'
-            ? `أندون ✓ +${reward} ج.م (x${nextCombo})`
+            ? `أندون Jidoka ✓ +${reward} ج.م (x${nextCombo})`
             : `ANDON CATCH! +${reward} (x${nextCombo})`,
           'combo',
           50,
@@ -722,6 +845,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       const nextCombo = s.combo + 1;
       const reward = Math.round(280 * (1 + Math.min(1.2, (nextCombo - 1) * 0.15)));
       arcadeAudio.playZapClean(nextCombo);
+      awardLeanXp('five_s_wastes', 10);
       set({
         hazards: s.hazards.filter((h) => h.id !== hazardId),
         cash: s.cash + reward,
@@ -729,6 +853,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         hazardsCleared: s.hazardsCleared + 1,
         combo: nextCombo,
         maxCombo: Math.max(s.maxCombo, nextCombo),
+        focusTargetPos: haz.position,
       });
       pushPopup(
         s.language === 'ar'
@@ -740,6 +865,29 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       );
     },
 
+    launchLeanMiniGame: (kind) => {
+      const s = get();
+      if (s.shiftPhase !== 'running' || s.activeMiniGame) return;
+      arcadeAudio.playClick();
+      const ch = getActiveChapter();
+      if (kind === 'yamazumi_balance') {
+        set({ activeMiniGame: { type: 'yamazumi_balance', taktSec: 45 } });
+      } else if (kind === 'kanban_tuner') {
+        set({ activeMiniGame: { type: 'kanban_tuner', idealCards: 4 } });
+      } else if (kind === 'five_whys_detective') {
+        set({
+          activeMiniGame: {
+            type: 'five_whys_detective',
+            appliance: ch.applianceMode === 'microwave' ? 'microwave' : 'cooler',
+          },
+        });
+      } else if (kind === 'spc_outlier') {
+        set({ activeMiniGame: { type: 'spc_outlier', targetOutliers: 3 } });
+      }
+    },
+
+    closeMiniGame: () => set({ activeMiniGame: null }),
+
     completeRepairMiniGame: (perfect) => {
       const s = get();
       const mg = s.activeMiniGame;
@@ -748,6 +896,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       const nextCombo = perfect ? s.combo + 1 : s.combo;
       const bonus = perfect ? 550 : 200;
       arcadeAudio.playCashDing(nextCombo);
+      awardLeanXp('tpm', perfect ? 15 : 6);
 
       set({
         activeMiniGame: null,
@@ -763,7 +912,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       pushPopup(
         perfect
           ? s.language === 'ar'
-            ? `إصلاح مثالي TPM! +${bonus} ج.م (x${nextCombo})`
+            ? `إصلاح TPM مثالي! +${bonus} ج.م (x${nextCombo})`
             : `PERFECT TPM FIX! +${bonus} (x${nextCombo})`
           : s.language === 'ar'
             ? `تم الإصلاح +${bonus} ج.م`
@@ -772,6 +921,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         50,
         30
       );
+      saveNow();
     },
 
     completeSmedMiniGame: (secondsSaved) => {
@@ -779,6 +929,7 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
       const bonus = Math.max(400, Math.round(secondsSaved * 190));
       const nextCombo = s.combo + 2;
       arcadeAudio.playUpgradeBuy();
+      awardLeanXp('smed', 22);
       set({
         activeMiniGame: null,
         cash: s.cash + bonus,
@@ -794,6 +945,107 @@ export const useTycoonStore = create<TycoonStoreState>((set, get) => {
         50,
         28
       );
+      saveNow();
+    },
+
+    completeYamazumiMiniGame: () => {
+      const s = get();
+      const bonus = 900;
+      const nextCombo = s.combo + 2;
+      arcadeAudio.playVictory();
+      awardLeanXp('toc_yamazumi', 25);
+      set({
+        activeMiniGame: null,
+        yamazumiApplied: true,
+        cash: s.cash + bonus,
+        shiftCashEarned: s.shiftCashEarned + bonus,
+        combo: nextCombo,
+        maxCombo: Math.max(s.maxCombo, nextCombo),
+      });
+      pushPopup(
+        s.language === 'ar'
+          ? `موازنة Yamazumi! سرعة +28% و +${bonus} ج.م`
+          : `YAMAZUMI BALANCED! +28% Speed & +${bonus}`,
+        'lean',
+        50,
+        26
+      );
+      saveNow();
+    },
+
+    completeKanbanMiniGame: (optimal) => {
+      const s = get();
+      const bonus = optimal ? 850 : 300;
+      const nextCombo = optimal ? s.combo + 2 : s.combo + 1;
+      arcadeAudio.playUpgradeBuy();
+      awardLeanXp('kanban_pull', optimal ? 25 : 10);
+      set({
+        activeMiniGame: null,
+        kanbanTuned: true,
+        cash: s.cash + bonus,
+        shiftCashEarned: s.shiftCashEarned + bonus,
+        combo: nextCombo,
+        maxCombo: Math.max(s.maxCombo, nextCombo),
+      });
+      pushPopup(
+        s.language === 'ar'
+          ? `سحب Kanban مثالي! أرباح +18% و +${bonus} ج.م`
+          : `KANBAN PULL LOCKED! +18% Profit & +${bonus}`,
+        'lean',
+        50,
+        26
+      );
+      saveNow();
+    },
+
+    completeFiveWhysMiniGame: () => {
+      const s = get();
+      const bonus = 1100;
+      const nextCombo = s.combo + 2;
+      arcadeAudio.playVictory();
+      awardLeanXp('five_whys_rc', 28);
+      set({
+        activeMiniGame: null,
+        fiveWhysSolved: true,
+        cash: s.cash + bonus,
+        shiftCashEarned: s.shiftCashEarned + bonus,
+        combo: nextCombo,
+        maxCombo: Math.max(s.maxCombo, nextCombo),
+      });
+      pushPopup(
+        s.language === 'ar'
+          ? `5 Whys ✓ العيوب انخفضت 55% و +${bonus} ج.م`
+          : `5 WHYS CRACKED! -55% Defects & +${bonus}`,
+        'lean',
+        50,
+        26
+      );
+      saveNow();
+    },
+
+    completeSpcMiniGame: (tamperedCount) => {
+      const s = get();
+      const bonus = tamperedCount === 0 ? 1200 : 500;
+      const nextCombo = tamperedCount === 0 ? s.combo + 2 : s.combo + 1;
+      arcadeAudio.playVictory();
+      awardLeanXp('six_sigma_spc', tamperedCount === 0 ? 30 : 12);
+      set({
+        activeMiniGame: null,
+        spcCalibrated: true,
+        cash: s.cash + bonus,
+        shiftCashEarned: s.shiftCashEarned + bonus,
+        combo: nextCombo,
+        maxCombo: Math.max(s.maxCombo, nextCombo),
+      });
+      pushPopup(
+        s.language === 'ar'
+          ? `Six Sigma SPC ✓ جودة 99%+ و +${bonus} ج.م`
+          : `SIX SIGMA SPC ✓ 99%+ FPY & +${bonus}`,
+        'lean',
+        50,
+        26
+      );
+      saveNow();
     },
   };
 });

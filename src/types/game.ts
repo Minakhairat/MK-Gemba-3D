@@ -7,6 +7,29 @@ export interface LocalizedText {
 
 export type ApplianceKind = 'cooler' | 'microwave';
 
+export type LeanSystemId =
+  | 'five_s_wastes'
+  | 'takt_flow'
+  | 'toc_yamazumi'
+  | 'jidoka_andon'
+  | 'poka_yoke'
+  | 'smed'
+  | 'tpm'
+  | 'kanban_pull'
+  | 'five_whys_rc'
+  | 'six_sigma_spc';
+
+export interface LeanSystemDefinition {
+  id: LeanSystemId;
+  code: string;
+  name: LocalizedText;
+  simpleSummary: LocalizedText;
+  engineeringFormula: string;
+  applianceExample: LocalizedText;
+  howToApplyInGame: LocalizedText;
+  practiceChapterId: string;
+}
+
 export type LeanUpgradeId =
   | 'speed_boost_1'
   | 'shadow_board_5s'
@@ -27,8 +50,16 @@ export interface UpgradeDefinition {
   name: LocalizedText;
   funBenefit: LocalizedText;
   leanPrinciple: LocalizedText;
-  /** Physical 3D prop spawned in factory when purchased */
-  prop3d: 'shadow_board' | 'kanban_rack' | 'poka_yoke' | 'smed_cart' | 'heijunka_board' | 'spc_gauge' | 'microwave_line' | 'worker_boost' | 'turbo';
+  prop3d:
+    | 'shadow_board'
+    | 'kanban_rack'
+    | 'poka_yoke'
+    | 'smed_cart'
+    | 'heijunka_board'
+    | 'spc_gauge'
+    | 'microwave_line'
+    | 'worker_boost'
+    | 'turbo';
 }
 
 export interface ChapterDefinition {
@@ -38,15 +69,14 @@ export interface ChapterDefinition {
   title: LocalizedText;
   tagline: LocalizedText;
   applianceMode: 'cooler' | 'microwave' | 'mixed';
-  durationSec: number; // Fast, thrilling 75s - 135s shifts!
+  durationSec: number;
   orderTargetUnits: number;
   unitPriceEgp: number;
   startingCashBonusEgp: number;
-  /** Crisis frequencies (seconds between spawns) */
   jamIntervalSec: number;
-  defectChance: number; // 0..1 chance a produced unit is visibly defective (glowing red)
+  defectChance: number;
   clutterIntervalSec: number;
-  hasSmedSwitchAtProgress?: number; // e.g., 0.5 triggers a mid-shift SMED Pit-Stop Mini-Game!
+  hasSmedSwitchAtProgress?: number;
   featuredPrinciple: LocalizedText;
   ahaInsight: LocalizedText;
   recommendedUpgrade?: LeanUpgradeId;
@@ -57,23 +87,21 @@ export interface LiveStation {
   id: string;
   code: string;
   line: ApplianceKind;
-  slotIndex: number; // 0, 1, 2 along line
+  slotIndex: number;
   name: LocalizedText;
   position: [number, number, number];
   baseProcessSec: number;
-  speedLevel: number; // 1..4
-  progress: number; // 0..1 current unit processing
-  queueCount: number; // WIP waiting before this station
+  speedLevel: number;
+  progress: number;
+  queueCount: number;
   jammed: boolean;
   jamTimer: number;
-  /** High-level bottleneck indicator */
   isBottleneck: boolean;
 }
 
 export interface MovingProduct {
   id: string;
   kind: ApplianceKind;
-  /** Progress from 0 (start of belt) to 1 (reaches delivery truck) */
   progress: number;
   isDefective: boolean;
   intercepted: boolean;
@@ -86,6 +114,13 @@ export interface FloorHazard {
   position: [number, number, number];
   stationId: string;
   spawnedAt: number;
+}
+
+export interface PendingBuildPad {
+  id: string;
+  upgradeId: LeanUpgradeId;
+  label: LocalizedText;
+  position: [number, number, number];
 }
 
 export interface FloatingFeedback {
@@ -108,12 +143,28 @@ export type ActiveMiniGame =
       type: 'smed_pitstop';
       totalBolts: number;
       timeLimitSec: number;
+    }
+  | {
+      type: 'yamazumi_balance';
+      taktSec: number;
+    }
+  | {
+      type: 'kanban_tuner';
+      idealCards: number;
+    }
+  | {
+      type: 'five_whys_detective';
+      appliance: ApplianceKind;
+    }
+  | {
+      type: 'spc_outlier';
+      targetOutliers: number;
     };
 
 export interface ShiftTelemetry {
   taktTimeSec: number;
   effectiveCycleSec: number;
-  oee: number; // 0..1
+  oee: number;
   availability: number;
   performance: number;
   qualityFpy: number;

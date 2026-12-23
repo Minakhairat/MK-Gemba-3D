@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChapterMenu } from './components/ChapterMenu';
 import { LandscapeViewport } from './components/LandscapeViewport';
+import { LeanPassportModal } from './components/LeanPassportModal';
 import { MiniGameModal } from './components/MiniGameModal';
 import { ShiftResultModal } from './components/ShiftResultModal';
 import { TycoonHud } from './components/TycoonHud';
 import { UpgradeShopModal } from './components/UpgradeShopModal';
 import { useTycoonStore } from './store/useTycoonStore';
-import { TycoonFactory3D } from './three/TycoonFactory3D';
+import { TycoonFactory3D, type FloorMoveInput } from './three/TycoonFactory3D';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -16,6 +17,7 @@ interface BeforeInstallPromptEvent extends Event {
 export const App: React.FC = () => {
   const { screen } = useTycoonStore();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const moveInputRef = useRef<FloorMoveInput>({ moveX: 0, moveY: 0, sprint: false });
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -46,13 +48,14 @@ export const App: React.FC = () => {
             />
           ) : (
             <>
-              <TycoonFactory3D isRotated90={isRotated90} />
-              <TycoonHud />
+              <TycoonFactory3D isRotated90={isRotated90} moveInputRef={moveInputRef} />
+              <TycoonHud isRotated90={isRotated90} moveInputRef={moveInputRef} />
               <MiniGameModal />
               <ShiftResultModal />
             </>
           )}
           <UpgradeShopModal />
+          <LeanPassportModal />
         </div>
       )}
     </LandscapeViewport>

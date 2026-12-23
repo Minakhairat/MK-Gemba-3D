@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  BookOpen,
   Download,
   Flame,
   Play,
@@ -11,6 +12,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { CHAPTERS } from '../data/chapters';
+import { LEAN_SYSTEMS } from '../data/leanSystems';
 import { UPGRADES } from '../data/upgrades';
 import { useTycoonStore } from '../store/useTycoonStore';
 import { requestNativeLandscapeLock } from './LandscapeViewport';
@@ -27,11 +29,13 @@ export const ChapterMenu: React.FC<ChapterMenuProps> = ({ canInstallPwa, onInsta
     toggleLanguage,
     cash,
     upgrades,
+    leanXp,
     chapterStars,
     totalUnitsShipped,
     customChapters,
     startChapter,
     setShopOpen,
+    setPassportOpen,
     importCustomChapter,
   } = useTycoonStore();
 
@@ -42,6 +46,9 @@ export const ChapterMenu: React.FC<ChapterMenuProps> = ({ canInstallPwa, onInsta
   const earnedStars = Object.values(chapterStars).reduce((a, b) => a + b, 0);
   const maxStars = CHAPTERS.length * 3;
   const installedCount = Object.values(upgrades).reduce((a, b) => a + b, 0);
+  const avgLeanMastery = Math.round(
+    LEAN_SYSTEMS.reduce((sum, s) => sum + (leanXp[s.id] ?? 0), 0) / LEAN_SYSTEMS.length
+  );
 
   const handlePlay = (id: string) => {
     const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -92,8 +99,8 @@ export const ChapterMenu: React.FC<ChapterMenuProps> = ({ canInstallPwa, onInsta
         <MkBrandLogo
           subtitle={
             language === 'ar'
-              ? 'إمبراطورية الأجهزة المنزلية 3D — العب، طوّر، وتعلّم اللين بالمتعة!'
-              : 'Home Appliances 3D Tycoon & Crisis Rush — Play First, Master Lean!'
+              ? 'إمبراطورية الأجهزة المنزلية 3D — العب من أرض المصنع وأتقن أنظمة اللين!'
+              : 'Home Appliances 3D Floor Simulator — Master All 10 Lean Systems!'
           }
         />
 
@@ -106,6 +113,17 @@ export const ChapterMenu: React.FC<ChapterMenuProps> = ({ canInstallPwa, onInsta
             <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
             <span>{earnedStars}/{maxStars}</span>
           </div>
+
+          <button
+            id="btn-menu-passport"
+            onClick={() => setPassportOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 shadow cursor-pointer"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            <span>
+              {language === 'ar' ? `جواز اللين (${avgLeanMastery}%)` : `Lean Passport (${avgLeanMastery}%)`}
+            </span>
+          </button>
 
           <button
             id="btn-menu-shop"

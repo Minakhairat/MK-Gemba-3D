@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHAPTERS } from '../src/data/chapters.ts';
+import { LEAN_SYSTEMS } from '../src/data/leanSystems.ts';
 import { UPGRADES } from '../src/data/upgrades.ts';
 import {
   calculateStarRating,
@@ -12,9 +13,14 @@ import {
   getUnitProfitMultiplier,
 } from '../src/engine/tycoonSim.ts';
 
-test('All 12 chapters and 9 Lean upgrades are properly configured', () => {
+test('All 12 chapters, 9 Lean upgrades, and 10 Lean Passport systems are properly configured', () => {
   assert.equal(CHAPTERS.length, 12);
   assert.equal(UPGRADES.length, 9);
+  assert.equal(LEAN_SYSTEMS.length, 10);
+  const chapterIds = new Set(CHAPTERS.map((c) => c.id));
+  for (const sys of LEAN_SYSTEMS) {
+    assert.ok(chapterIds.has(sys.practiceChapterId), `Missing practice chapter for ${sys.id}`);
+  }
   for (let i = 0; i < CHAPTERS.length; i++) {
     assert.equal(CHAPTERS[i].number, i + 1);
     assert.ok(CHAPTERS[i].durationSec >= 60);
