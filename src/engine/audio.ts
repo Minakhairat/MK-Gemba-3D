@@ -1,15 +1,17 @@
 /**
- * Procedural Web Audio API Tactical SFX Engine.
- * Zero external audio files needed — instant offline PWA compatibility.
+ * Juicy Procedural Web Audio API Arcade + Industrial SFX Engine.
+ * Zero external audio files — instant offline PWA soundscape.
  */
-class TacticalAudioEngine {
+class ArcadeAudioEngine {
   private ctx: AudioContext | null = null;
   public muted = false;
 
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
@@ -19,71 +21,81 @@ class TacticalAudioEngine {
     return this.ctx;
   }
 
-  private playTone(
+  private tone(
     freq: number,
-    durationSec: number,
+    dur: number,
     type: OscillatorType = 'sine',
-    gainPeak = 0.08,
-    endFreq?: number
+    vol = 0.08,
+    endFreq?: number,
+    delay = 0
   ) {
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const now = ctx.currentTime;
+    const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.setValueAtTime(freq, t0);
     if (endFreq !== undefined) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + durationSec);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t0 + dur);
     }
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + durationSec + 0.02);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
   }
 
-  playLaserScan() {
-    this.playTone(920, 0.09, 'sawtooth', 0.05, 1480);
-    setTimeout(() => this.playTone(1560, 0.07, 'sine', 0.05), 70);
+  playCashDing(combo = 1) {
+    const boost = Math.min(1.6, 1 + (combo - 1) * 0.08);
+    this.tone(880 * boost, 0.08, 'triangle', 0.08);
+    this.tone(1320 * boost, 0.14, 'sine', 0.09, undefined, 0.06);
   }
 
-  playToolSwitch() {
-    this.playTone(320, 0.05, 'triangle', 0.06, 540);
+  playZapClean(combo = 1) {
+    const boost = Math.min(1.5, 1 + (combo - 1) * 0.07);
+    this.tone(360 * boost, 0.08, 'sawtooth', 0.07, 980 * boost);
+    this.tone(1180 * boost, 0.09, 'triangle', 0.06, undefined, 0.05);
   }
 
-  playStopwatchTick() {
-    this.playTone(1240, 0.04, 'square', 0.045, 980);
+  playDefectIntercept() {
+    this.tone(620, 0.06, 'square', 0.06, 940);
+    this.tone(1240, 0.11, 'triangle', 0.08, undefined, 0.055);
   }
 
-  playRedTagFire() {
-    this.playTone(210, 0.08, 'sawtooth', 0.09, 95);
-    setTimeout(() => this.playTone(760, 0.09, 'triangle', 0.06, 1120), 65);
+  playFinePenalty() {
+    this.tone(240, 0.18, 'sawtooth', 0.1, 120);
+    this.tone(160, 0.22, 'sawtooth', 0.09, 90, 0.12);
   }
 
-  playKaizenInstall() {
-    this.playTone(440, 0.1, 'triangle', 0.07, 554);
-    setTimeout(() => this.playTone(554, 0.1, 'triangle', 0.07, 659), 100);
-    setTimeout(() => this.playTone(880, 0.22, 'sine', 0.08), 200);
+  playJamAlarm() {
+    this.tone(520, 0.09, 'square', 0.05, 420);
+    this.tone(520, 0.09, 'square', 0.05, 420, 0.12);
   }
 
-  playRadioSquelch() {
-    this.playTone(1850, 0.045, 'square', 0.035, 1200);
-    setTimeout(() => this.playTone(1400, 0.055, 'sine', 0.035), 55);
+  playBoltSnap(step: number) {
+    const f = 440 + step * 95;
+    this.tone(f, 0.06, 'triangle', 0.08, f * 1.35);
   }
 
-  playAlertError() {
-    this.playTone(240, 0.14, 'sawtooth', 0.07, 175);
+  playUpgradeBuy() {
+    this.tone(440, 0.09, 'triangle', 0.08);
+    this.tone(554, 0.09, 'triangle', 0.08, undefined, 0.08);
+    this.tone(659, 0.12, 'triangle', 0.08, undefined, 0.16);
+    this.tone(880, 0.22, 'sine', 0.1, undefined, 0.24);
+  }
+
+  playClick() {
+    this.tone(520, 0.04, 'triangle', 0.05, 680);
   }
 
   playVictory() {
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, idx) => {
-      setTimeout(() => this.playTone(n, 0.22, 'triangle', 0.08), idx * 110);
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((n, idx) => {
+      this.tone(n, 0.22, 'triangle', 0.09, undefined, idx * 95);
     });
   }
 }
 
-export const tacticalAudio = new TacticalAudioEngine();
+export const arcadeAudio = new ArcadeAudioEngine();

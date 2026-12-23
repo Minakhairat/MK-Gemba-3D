@@ -1,137 +1,95 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { CHAPTERS } from '../src/data/chapters.ts';
+import { UPGRADES } from '../src/data/upgrades.ts';
 import {
-  BUILTIN_MISSIONS,
-  createSampleMissionTemplate,
-  validateCustomMission,
-} from '../src/data/missions/index.ts';
-import {
-  buildInitialStationElements,
-  computeTaktTime,
-  evaluateFactorySimulation,
-  isLocalOptimizationMove,
-} from '../src/engine/simulation.ts';
-import type { WorkElement } from '../src/types/mission.ts';
+  calculateStarRating,
+  computeShiftTelemetry,
+  createStationsForChapter,
+  EMPTY_UPGRADES,
+  getEffectiveDefectChance,
+  getEffectiveSpeedMultiplier,
+  getUnitProfitMultiplier,
+} from '../src/engine/tycoonSim.ts';
 
-test('Registry includes all 12 playable Home Appliance operations across all 5 plants', () => {
-  assert.equal(BUILTIN_MISSIONS.length, 12);
-  const plantIds = new Set(BUILTIN_MISSIONS.map((m) => m.plantId));
-  assert.equal(plantIds.size, 5);
-});
-
-test('Takt Time calculation matches industrial engineering formula', () => {
-  assert.equal(computeTaktTime(25200, 560), 45);
-  assert.equal(computeTaktTime(25200, 600), 42);
-  assert.equal(computeTaktTime(25200, 630), 40);
-});
-
-/**
- * Helper: automatically simulates greedy Yamazumi rebalancing by moving movable
- * elements off the bottleneck station onto the lightest stations.
- */
-function autoRebalanceForTest(elementsByStation: Record<string, WorkElement[]>, bottleneckId: string) {
-  const copy: Record<string, WorkElement[]> = {};
-  for (const [k, v] of Object.entries(elementsByStation)) {
-    copy[k] = [...v];
-  }
-  const bn = copy[bottleneckId] ?? [];
-  const movable = bn.filter((e) => e.movable && e.category !== 'waste');
-  const otherIds = Object.keys(copy).filter((id) => id !== bottleneckId);
-  if (otherIds.length === 0) return copy;
-
-  for (const el of movable) {
-    // Pick currently lightest non-bottleneck station
-    otherIds.sort(
-      (a, b) =>
-        copy[a].reduce((s, e) => s + e.durationSec, 0) -
-        copy[b].reduce((s, e) => s + e.durationSec, 0)
-    );
-    const dest = otherIds[0];
-    copy[bottleneckId] = copy[bottleneckId].filter((e) => e.id !== el.id);
-    copy[dest].push(el);
-  }
-  return copy;
-}
-
-test('Every single one of the 12 built-in operations fails baseline and passes after full Lean execution', () => {
-  for (const mission of BUILTIN_MISSIONS) {
-    const initialElements = buildInitialStationElements(mission);
-
-    // 1. Baseline must NOT already satisfy win conditions
-    const baseline = evaluateFactorySimulation({
-      mission,
-      stationElements: initialElements,
-      clearedClutterIds: [],
-      installedKaizenIds: [],
-      collectedEvidenceIds: [],
-      fiveWhysSolvedCount: 0,
-    });
-    assert.equal(
-      baseline.allWinConditionsMet,
-      false,
-      `${mission.code} (${mission.id}) should NOT pass at baseline`
-    );
-
-    // 2. Apply full Lean intervention (5S + Evidence + 5 Whys + Yamazumi + Kaizen)
-    const needsBalance = mission.objectives.some((o) => o.type === 'balance_line');
-    const elementsAfter = needsBalance
-      ? autoRebalanceForTest(initialElements, baseline.bottleneckStationId)
-      : initialElements;
-
-    const improved = evaluateFactorySimulation({
-      mission,
-      stationElements: elementsAfter,
-      clearedClutterIds: mission.clutterItems.map((c) => c.id),
-      installedKaizenIds: mission.winConditions.requiredKaizenActionIds,
-      collectedEvidenceIds: mission.evidenceCards.map((e) => e.id),
-      fiveWhysSolvedCount: mission.fiveWhys.length,
-    });
-
-    assert.ok(
-      improved.bottleneckCycleTimeSec <= mission.winConditions.maxCycleTimeSec,
-      `${mission.code}: expected CT <= ${mission.winConditions.maxCycleTimeSec}, got ${improved.bottleneckCycleTimeSec}`
-    );
-    assert.ok(
-      improved.oee >= mission.winConditions.minOee,
-      `${mission.code}: expected OEE >= ${mission.winConditions.minOee}, got ${improved.oee}`
-    );
-    assert.ok(
-      improved.lineEfficiency >= mission.winConditions.minLineEfficiency,
-      `${mission.code}: expected LineEff >= ${mission.winConditions.minLineEfficiency}, got ${improved.lineEfficiency}`
-    );
-    assert.ok(
-      improved.qualityFpy >= mission.winConditions.minFirstPassYield,
-      `${mission.code}: expected FPY >= ${mission.winConditions.minFirstPassYield}, got ${improved.qualityFpy}`
-    );
-    assert.equal(
-      improved.allWinConditionsMet,
-      true,
-      `${mission.code} (${mission.id}) failed win condition check after full Lean execution`
-    );
+test('All 12 chapters and 9 Lean upgrades are properly configured', () => {
+  assert.equal(CHAPTERS.length, 12);
+  assert.equal(UPGRADES.length, 9);
+  for (let i = 0; i < CHAPTERS.length; i++) {
+    assert.equal(CHAPTERS[i].number, i + 1);
+    assert.ok(CHAPTERS[i].durationSec >= 60);
+    assert.ok(CHAPTERS[i].orderTargetUnits >= 10);
   }
 });
 
-test('Theory of Constraints Local Optimization Trap triggers on non-bottleneck moves', () => {
-  const m2 = BUILTIN_MISSIONS[1];
-  const elements = buildInitialStationElements(m2);
-  const baseline = evaluateFactorySimulation({
-    mission: m2,
-    stationElements: elements,
-    clearedClutterIds: [],
-    installedKaizenIds: [],
-    collectedEvidenceIds: [],
-    fiveWhysSolvedCount: 0,
+test('Lean upgrades visibly accelerate speed, raise profit margin, and cut defect rates', () => {
+  const baseSpeed = getEffectiveSpeedMultiplier(EMPTY_UPGRADES, 0);
+  const messySpeed = getEffectiveSpeedMultiplier(EMPTY_UPGRADES, 3);
+  assert.ok(messySpeed < baseSpeed, 'Floor 5S clutter must slow down production');
+
+  const upgraded = {
+    ...EMPTY_UPGRADES,
+    speed_boost_1: 2,
+    shadow_board_5s: 1,
+    kanban_supermarket: 1,
+    spc_six_sigma: 1,
+  };
+  assert.ok(getEffectiveSpeedMultiplier(upgraded, 0) > baseSpeed * 1.6);
+  assert.equal(getUnitProfitMultiplier(upgraded), 1.5);
+  assert.ok(getEffectiveDefectChance(0.32, upgraded) < 0.1);
+});
+
+test('Unlocking Microwave Line expands factory from 3 stations to 6 dual-line stations', () => {
+  const ch1 = CHAPTERS[0];
+  const singleLine = createStationsForChapter(ch1, EMPTY_UPGRADES);
+  assert.equal(singleLine.length, 3);
+
+  const dualLine = createStationsForChapter(ch1, {
+    ...EMPTY_UPGRADES,
+    unlock_microwave_line: 1,
   });
-  assert.equal(isLocalOptimizationMove(m2.stations, baseline, 'ST-M1'), true);
-  assert.equal(isLocalOptimizationMove(m2.stations, baseline, 'ST-M4'), false);
+  assert.equal(dualLine.length, 6);
 });
 
-test('Custom .gemba.json template passes validation and rejects malformed JSON', () => {
-  const tpl = createSampleMissionTemplate();
-  const ok = validateCustomMission(tpl);
-  assert.equal(ok.valid, true);
-  assert.equal(ok.mission?.isCustom, true);
+test('Shift telemetry accurately computes Takt Time, OEE, and Star ratings', () => {
+  const ch1 = CHAPTERS[0];
+  const stations = createStationsForChapter(ch1, {
+    ...EMPTY_UPGRADES,
+    speed_boost_1: 2,
+    shadow_board_5s: 1,
+  });
+  const tel = computeShiftTelemetry({
+    chapter: ch1,
+    stations,
+    upgrades: { ...EMPTY_UPGRADES, speed_boost_1: 2, shadow_board_5s: 1 },
+    activeHazardCount: 0,
+    goodShipped: 10,
+    defectsShipped: 0,
+    jammedSecondsTotal: 2,
+    elapsedSec: 50,
+  });
 
-  const bad = validateCustomMission({ schemaVersion: '2.0' });
-  assert.equal(bad.valid, false);
+  assert.equal(tel.taktTimeSec, 7.5);
+  assert.ok(tel.oee > 0.85);
+  assert.equal(tel.qualityFpy, 1);
+  assert.equal(
+    calculateStarRating({
+      shipped: 10,
+      target: 10,
+      defectsShipped: 0,
+      timeRemainingSec: 25,
+      durationSec: 75,
+    }),
+    3
+  );
+  assert.equal(
+    calculateStarRating({
+      shipped: 8,
+      target: 10,
+      defectsShipped: 0,
+      timeRemainingSec: 0,
+      durationSec: 75,
+    }),
+    0
+  );
 });
